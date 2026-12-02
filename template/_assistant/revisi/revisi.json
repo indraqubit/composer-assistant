@@ -1,0 +1,11 @@
+{
+ "_aturan": "SSOT status revisi. status: selesai | bisa | bahan | lock. selesai wajib tc hh:mm:ss:ff–hh:mm:ss:ff (frame dipotong, cara REAPER). ket = catatan internal, tidak ikut laporan. Contoh di bawah rekaan; ganti dengan butir film.",
+ "judul": "Revisi musik",
+ "diperbarui": "2026-01-31",
+ "butir": [
+  {"no": 1, "judul": "Kamar ke wawancara: musik jangan keluar terlalu cepat", "sumber": ["sutradara S1-4"], "status": "selesai", "tc": "00:10:58:01–00:11:03:09", "ket": "pad dipotong, fade out 1.3 s"},
+  {"no": 2, "judul": "Mesin mogok: musik berakhir di situ", "sumber": ["sutradara S1-8"], "status": "bisa", "tc": "", "ket": ""},
+  {"no": 3, "judul": "Montase kota: satu bentang, bukan potongan", "sumber": ["komposer 3"], "status": "bahan", "tc": "", "ket": "tunggu stem"},
+  {"no": 4, "judul": "Ending: musik masuk setelah dialog terakhir", "sumber": ["produser"], "status": "lock", "tc": "", "ket": ""}
+ ]
+}

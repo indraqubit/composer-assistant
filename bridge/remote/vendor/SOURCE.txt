@@ -1,0 +1,1 @@
+Disalin apa adanya dari https://github.com/jrengmusic/carol/tree/3a24de5d54da1b60a176882ac0c6991c7f17b758/amplifier (auth, server, tunnel, stdio-client). Jangan diedit; adaptasi ada di ../reaper-registry.mjs.

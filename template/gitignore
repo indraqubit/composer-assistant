@@ -1,0 +1,15 @@
+# Whitelist: hanya teks proyek. Media, render, dan backup REAPER tidak masuk git.
+*
+!*/
+!.gitignore
+!*.md
+!*.RPP
+!*.lua
+!assistant.json
+!_assistant/*.py
+!_assistant/jurnal_edit.json
+!_assistant/revisi/revisi.json
+!_assistant/revisi/*.html
+!.claude/skills/**
+Backups/
+*.rpp-bak

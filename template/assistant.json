@@ -1,0 +1,9 @@
+{
+ "rpp": "MyFilm.RPP",
+ "backups": "Backups",
+ "fps": 24,
+ "report": {
+  "title": "Laporan progres musik",
+  "forbidden": ["\\bSuno\\b", "\\bAI\\b", "\\bO\\d+\\b", "claude\\.ai", "dugaan"]
+ }
+}
