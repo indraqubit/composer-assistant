@@ -6,6 +6,7 @@
 !*.RPP
 !*.lua
 !assistant.json
+!.gateway-rules.json
 !_assistant/*.py
 !_assistant/jurnal_edit.json
 !_assistant/revisi/revisi.json

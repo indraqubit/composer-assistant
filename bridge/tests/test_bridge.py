@@ -28,6 +28,8 @@ function reaper.defer(fn) DEFERRED = fn end
 function reaper.ShowConsoleMsg(s) end
 function reaper.EnumProjects(i, s) return 0, st.path end
 function reaper.GetPlayState() return st.play end
+CONFIG = {offlineinact = "1"}
+function reaper.get_config_var_string(k) if CONFIG[k] then return true, CONFIG[k] end return false, "" end
 function reaper.GetPlayPosition() return st.pos end
 function reaper.GetCursorPosition() return st.cur end
 function reaper.IsProjectDirty() return st.dirty end
@@ -205,6 +207,13 @@ e, r = tool("reaper_rename_region", kind="marker", number=3, expect_name="soft h
 e, msg = tool("reaper_rename_region", number=10, expect_name="Scene 12", new_name="  "); check(e, "rename_region: empty new_name refused")
 e, m = tool("reaper_list_markers"); check(not e and any(x["number"] == 10 and x["name"] == "Scene 12" and abs(x["end_s"] - 3393.74) < 1e-6 for x in m), "rename_region: position and end kept")
 
+# v1.11: render refused while "offline when application is not active" is on (audio items would render silent)
+e, msg = tool("reaper_render_range_to_wav", start=10, end=20); check(e and "offline" in msg and "Turn that option off" in msg, f"render: refused while offlineinact=1 ({msg})")
+g.CONFIG["offlineinact"] = None
+e, msg = tool("reaper_render_range_to_wav", start=10, end=20); check(e and "cannot read config var offlineinact" in msg, "render: refused when the pref cannot be read")
+g.CONFIG["offlineinact"] = "0"
+e, msg = tool("reaper_render_range_to_wav", start=10, end=20); check(not (e and "offlineinact" in str(msg)) and "Turn that option off" not in str(msg), "render: offline guard passes when the option is off")
+
 # v1.9: list_fx (tracks before edits: 1 STRINGS BUS folder, 2 PAD in folder, 3 UNUSED, 4 Old Take, 5 unnamed)
 e, r = tool("reaper_list_fx", fx_contains="SHIMMER")
 check(not e and r["matched"] == 4 and [x["track_index"] for x in r["fx"]] == [1, 2, 5, 5], f"list_fx: shimmer on tracks 1,2,5 incl. input FX {r}")
@@ -266,7 +275,7 @@ e, t = tool("reaper_list_tracks"); check(t[1]["name"] == "SFX BOOM" and t[1]["it
 
 e, r = tool("reaper_reload_bridge"); check(not e and r["reloading"], f"reload accepted {r}")
 time.sleep(0.2)
-e, s = tool("reaper_status"); check(not e and s["bridge_version"] == "1.10", "bridge answers after reload (Lua reloaded, server re-exec'd)")
+e, s = tool("reaper_status"); check(not e and s["bridge_version"] == "1.11", "bridge answers after reload (Lua reloaded, server re-exec'd)")
 check(len(rpc("tools/list")["result"]["tools"]) == 20, "tools/list after server re-exec")
 
 stop.set(); time.sleep(0.1)

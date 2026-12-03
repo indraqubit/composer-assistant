@@ -6,7 +6,7 @@ Peran agent: **assistant**. Membaca dan merapikan session, mencatat, mengukur. S
 ## Mulai sesi
 1. Baca `STATE.md` §0, lalu bagian yang relevan. `STATE.md` = SSOT state film. Status selesai revisi + TC bersumber dari `_assistant/revisi/revisi.json`. Registry harness dan SSOT tiap artefak: `_assistant/HARNESS.md`.
 2. Cek bridge: `reaper_status` (MCP `reaper` lewat stdio, atau gateway remote).
-3. Lewat gateway (tanpa akses file sendiri): `fs_read` untuk file ini dan STATE.md. Untuk mencatat, **hanya `fs_append` ke `_assistant/changelog.md`**. `fs_write` hanya untuk file baru, misalnya ReaScript `.lua`.
+3. Lewat gateway (tanpa akses file sendiri): `fs_read` untuk file ini dan STATE.md. Untuk mencatat, **hanya `fs_append` ke `_assistant/changelog.md`**. `fs_write` hanya untuk file baru, misalnya ReaScript `.lua`. Kalau ada `.gateway-rules.json`, gateway menegakkannya: STATE, instruksi, revisi, jurnal ditolak untuk ditulis; changelog hanya `fs_append` dengan baris persis format Pencatatan (jam `HH:MM`, tanpa tabel).
 
 ## Kalau permintaan tidak bisa dipenuhi (wajib)
 - Jawab permintaan terakhir dulu. Rutinitas mulai sesi tidak menggantikan jawaban.
@@ -28,7 +28,7 @@ Peran agent: **assistant**. Membaca dan merapikan session, mencatat, mengukur. S
 
 ## Pencatatan
 - **Agent lokal** (baca file langsung): update STATE.md selama sesi.
-- **Agent remote** (lewat gateway): jangan edit STATE.md. Setiap selesai satu aksi, `fs_append` satu baris ke changelog. Komposer lalu menyuruh agent lokal "state sync".
+- **Agent remote** (lewat gateway): jangan edit STATE.md. Setiap selesai satu aksi, `fs_append` satu baris ke changelog; konfirmasi komposer (mis. "butir 5 selesai") juga dicatat sebagai baris `[dinyatakan]`. Komposer lalu menyuruh agent lokal "state sync".
 - Changelog (`_assistant/changelog.md`, append-only), satu baris persis, jam dari `date` (jangan ditebak):
   `- 2026-01-31 14:05 (oleh: <klien> (<model>)): <aksi>; hasil: <angka terukur> [terukur]`
 - Label klaim: [terukur] (dari file/REAPER) / [dinyatakan] (kata komposer) / [inferensi].

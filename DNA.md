@@ -100,7 +100,7 @@ Cek sendiri: `python3 --version` (≥ 3.8), `git --version`, OS.
 
 **Cek lolos:**
 - Tes tiruan: baris terakhir `ALL PASS` [terukur] (dilewati kalau komposer tidak mengizinkan instal `lupa`; catat sebagai dilewati).
-- `reaper_status` mengembalikan path `.RPP` film dan `bridge_version` 1.10 [terukur].
+- `reaper_status` mengembalikan path `.RPP` film dan `bridge_version` 1.11 [terukur].
 
 ### Fase 3: dokumen proyek
 1. Salin dari `REPO/template/` ke `FILM/`: `AGENTS.md`, `STATE.md`, `assistant.json`, `gitignore` → `.gitignore`, `_assistant/changelog.md`, `_assistant/revisi/revisi.json`; `HARNESS.md` → `FILM/_assistant/HARNESS.md`. Jangan menimpa file yang sudah ada: kalau ada, tanya.
@@ -162,13 +162,15 @@ Cek sendiri: `python3 --version` (≥ 3.8), `git --version`, OS.
 
 ### Fase 7 (opsional): gateway untuk LLM di browser
 Butuh Node.js ≥ 18. Untuk akses dari internet: Tailscale yang sudah login, dengan Funnel diizinkan di tailnet (langkah manual komposer).
-1. `node REPO/bridge/remote/gateway.mjs --root FILM` (atau `--local` untuk LLM lokal saja). Biarkan jendela Terminal terbuka.
-2. URL MCP tercetak dan disalin ke clipboard. **URL berisi token: jangan ditulis di file proyek, chat publik, atau commit.**
-3. Komposer menambahkan URL itu sebagai connector MCP di LLM web.
+1. Salin `REPO/template/gateway-rules.json` → `FILM/.gateway-rules.json` (LLM web hanya-baca untuk STATE/instruksi/revisi/jurnal; changelog hanya tambah baris berformat). Tanpa file ini, LLM web bisa menimpa STATE walau dilarang di prompt.
+2. `node REPO/bridge/remote/gateway.mjs --root FILM` (atau `--local` untuk LLM lokal saja). Biarkan jendela Terminal terbuka.
+3. URL MCP tercetak dan disalin ke clipboard. **URL berisi token: jangan ditulis di file proyek, chat publik, atau commit.**
+4. Komposer menambahkan URL itu sebagai connector MCP di LLM web.
 
 **Cek lolos:**
 - `curl http://127.0.0.1:<port>/health` menjawab [terukur].
 - LLM web memanggil `reaper_status` dan `fs_read AGENTS.md` dengan benar [dinyatakan komposer].
+- LLM web mencoba `fs_edit` STATE.md → ditolak `read-only from remote`; `fs_append` baris changelog berformat → diterima [terukur].
 
 ---
 

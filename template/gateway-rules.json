@@ -1,0 +1,16 @@
+{
+  "_why": "Agent remote (LLM web lewat gateway): STATE, revisi, jurnal, dan instruksi hanya diubah agent lokal. Changelog hanya ditambah, satu baris format AGENTS.md. Disalin ke FILM/.gateway-rules.json; dibaca saat gateway start.",
+  "readonly": [
+    "STATE.md",
+    "AGENTS.md",
+    "assistant.json",
+    "_assistant/HARNESS.md",
+    "_assistant/revisi/",
+    "_assistant/jurnal_edit.json",
+    "_assistant/jurnal_edit.md",
+    ".claude/"
+  ],
+  "append_only": {
+    "_assistant/changelog.md": "^- \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} \\(oleh: [^()]+ \\([^()]+\\)\\): \\S.*$"
+  }
+}

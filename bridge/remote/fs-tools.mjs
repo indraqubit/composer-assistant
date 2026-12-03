@@ -1,6 +1,9 @@
 // File I/O tools for the remote gateway, jailed to one project root (e.g. ~/Films/MyFilm).
 // Read: any file under root (text, line window). Write: text files only (.md .lua .txt .json .csv),
 // never .RPP or media; every overwrite/edit backs up the old file to <root>/_assistant/remote-backup/.
+// Optional <root>/.gateway-rules.json (read at start) narrows writes per project:
+//   { "readonly": ["STATE.md", "_assistant/revisi/"], "append_only": { "_assistant/changelog.md": "<line regex>" } }
+// readonly: no edit/write/append (a trailing "/" covers the folder). append_only: append only, each line must match.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -9,6 +12,7 @@ const MAX_READ_LINES = 2000;
 const MAX_WRITE_BYTES = 2_000_000;
 const MAX_LIST = 500;
 const BACKUP_DIR = path.join('_assistant', 'remote-backup');
+const RULES_FILE = '.gateway-rules.json';
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const WR = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
 const ADD = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
@@ -33,6 +37,35 @@ const text = (t, isError = false) => ({ content: [{ type: 'text', text: t }], is
 export class FsTools {
   constructor(root) {
     this.root = fs.realpathSync(root);
+    const rulesPath = path.join(this.root, RULES_FILE);
+    const rules = fs.existsSync(rulesPath) ? JSON.parse(fs.readFileSync(rulesPath, 'utf8')) : {};
+    this.readonly = (rules.readonly || []).map((p) => String(p).toLowerCase());
+    this.appendOnly = new Map(Object.entries(rules.append_only || {}).map(([k, v]) => [k.toLowerCase(), new RegExp(String(v))]));
+  }
+
+  rel(abs) {
+    return path.relative(this.root, abs).split(path.sep).join('/');
+  }
+
+  guard(abs, op) {
+    const rel = this.rel(abs).toLowerCase(); // macOS volumes are usually case-insensitive: STATE.md == state.md
+    const ro = rel === RULES_FILE || this.readonly.some((p) => (p.endsWith('/') ? rel.startsWith(p) : rel === p));
+    if (ro) {
+      throw new Error(`${rel} is read-only from remote (${RULES_FILE}). Log the change as one fs_append line to the changelog instead; the local agent applies it.`);
+    }
+    if (this.appendOnly.has(rel) && op !== 'fs_append') {
+      throw new Error(`${rel} is append-only from remote (${RULES_FILE}): use fs_append, never edit or overwrite.`);
+    }
+    return abs;
+  }
+
+  checkAppend(abs, t) {
+    const re = this.appendOnly.get(this.rel(abs).toLowerCase());
+    const bad = re ? t.replace(/\n$/, '').split('\n').filter((l) => !re.test(l)) : [];
+    if (bad.length) {
+      throw new Error(`line format rejected for ${this.rel(abs)} (must match ${re.source}): ${bad[0].slice(0, 120)}`);
+    }
+    return t;
   }
 
   resolve(rel = '') {
@@ -44,7 +77,8 @@ export class FsTools {
     return real;
   }
 
-  writable(abs) {
+  writable(abs, op) {
+    this.guard(abs, op);
     const ext = path.extname(abs).toLowerCase();
     if (!WRITE_EXT.has(ext)) {
       throw new Error(`write not allowed for ${ext || 'no extension'} (allowed: ${[...WRITE_EXT].join(' ')}). .RPP: use a ReaScript.`);
@@ -77,7 +111,7 @@ export class FsTools {
       return text(`${out.join('\n')}\n[lines ${start}-${start + out.length - 1} of ${lines.length}]`);
     }
     if (name === 'fs_edit') {
-      const abs = this.writable(this.resolve(a.path));
+      const abs = this.writable(this.resolve(a.path), name);
       const src = fs.readFileSync(abs, 'utf8');
       const n = src.split(String(a.old_text)).length - 1;
       if (n !== 1) return text(`old_text found ${n} times; must be exactly 1. No change.`, true);
@@ -86,13 +120,13 @@ export class FsTools {
       return text(`edited ${a.path} (backup ${bak})`);
     }
     if (name === 'fs_append') {
-      const abs = this.writable(this.resolve(a.path));
-      const t = String(a.text);
+      const abs = this.writable(this.resolve(a.path), name);
+      const t = this.checkAppend(abs, String(a.text));
       fs.appendFileSync(abs, t.endsWith('\n') ? t : `${t}\n`);
       return text(`appended ${Buffer.byteLength(t)} B to ${a.path}`);
     }
     if (name === 'fs_write') {
-      const abs = this.writable(this.resolve(a.path));
+      const abs = this.writable(this.resolve(a.path), name);
       const c = String(a.content);
       if (Buffer.byteLength(c) > MAX_WRITE_BYTES) return text('content too large', true);
       const bak = this.backup(abs);

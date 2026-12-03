@@ -16,7 +16,7 @@ import uuid
 IPC_DIR = os.environ.get("IQALA_REAPER_BRIDGE_DIR", os.path.expanduser("~/.iqala_reaper_bridge"))
 REQ, REQ_TMP, RESP = (os.path.join(IPC_DIR, n) for n in ("req.txt", "req.tmp", "resp.txt"))
 TIMEOUT_S = float(os.environ.get("IQALA_REAPER_BRIDGE_TIMEOUT", "5"))
-SERVER_INFO = {"name": "iqala-reaper-bridge", "version": "1.10.0"}
+SERVER_INFO = {"name": "iqala-reaper-bridge", "version": "1.11.0"}
 _reexec = False  # set by reaper_reload_bridge
 _lock = threading.Lock()  # one request in flight (the IPC has one slot)
 
@@ -90,7 +90,7 @@ TOOLS = [
          "include_master": {"type": "boolean", "default": False},
          "limit": {"type": "integer", "default": 500, "maximum": 1000}}}},
     {"name": "reaper_render_range_to_wav",
-     "description": "Render the master mix of a time range (max 600 s) to a 24-bit WAV for measurement (RMS, LUFS, onsets). Normalize, dither and tail are off. The project's render settings are restored afterwards; nothing in the arrangement changes. Default folder <project folder>/_assistant/renders (falls back to ~/.iqala_reaper_bridge/renders for an unsaved project). Blocks REAPER while rendering.",
+     "description": "Render the master mix of a time range (max 600 s) to a 24-bit WAV for measurement (RMS, LUFS, onsets). Normalize, dither and tail are off. The project's render settings are restored afterwards; nothing in the arrangement changes. Default folder <project folder>/_assistant/renders (falls back to ~/.iqala_reaper_bridge/renders for an unsaved project). Blocks REAPER while rendering. Refused while REAPER's 'Set media items offline when stopped and application is not active' (Preferences > Media) is on: in the background it makes audio-file items render silent.",
      "inputSchema": {"type": "object", "required": ["start", "end"], "properties": {
          "start": POS, "end": POS,
          "name": {"type": "string", "description": "Optional file name stem; a time suffix is always added"},

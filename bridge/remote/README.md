@@ -56,6 +56,7 @@ Teruji: Gemini web. Klien lain belum dites.
 - **Token** 32+ hex di path URL, disimpan di `~/.iqala-reaper-remote/token` (0600). Jangan di-commit atau dibagikan. Kalau bocor, jalankan `--rotate-token`.
 - **Jail:** semua path di-resolve dengan `realpath`, dan path di luar `--root` ditolak, termasuk lewat `..` atau symlink.
 - **Tulis** hanya untuk `.md .lua .txt .json .csv`. `.RPP` dan file media ditolak; untuk mengubah project, pakai ReaScript yang dijalankan manusia.
+- **Aturan per proyek (opsional):** `<root>/.gateway-rules.json`, dibaca saat start (ubah → restart gateway). `readonly`: daftar path (akhiran `/` = folder) yang ditolak untuk `fs_edit`/`fs_write`/`fs_append`. `append_only`: `{ path: regex }`, hanya `fs_append`, setiap baris harus cocok regex. Perbandingan path tanpa beda huruf besar/kecil (volume macOS). File aturan itu sendiri selalu hanya-baca dari remote. Contoh: `template/gateway-rules.json`.
 - **Backup** sebelum edit atau timpa: `<root>/_assistant/remote-backup/<path__file>.<ISO-stamp>`.
 - Tidak ada shell, ffmpeg, atau hapus file dari remote.
 - Hanya satu agent pada satu waktu, karena semua agent menulis STATE.md yang sama.

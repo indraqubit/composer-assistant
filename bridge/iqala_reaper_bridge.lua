@@ -13,7 +13,7 @@
 local DIR = (os.getenv("HOME") or ".") .. "/.iqala_reaper_bridge"
 local REQ, RESP, RESP_TMP = DIR .. "/req.txt", DIR .. "/resp.txt", DIR .. "/resp.tmp"
 local MAX_ITEMS = 1000
-local VERSION = "1.10"
+local VERSION = "1.11"
 local stop_at = nil -- auto-stop position for play_range (seconds)
 local SELF = (debug.getinfo(1, "S").source or ""):match("^@(.+)$") -- this file, for reload
 local reload_pending = false
@@ -462,11 +462,28 @@ local function mix_state()
   return solo, muted
 end
 
+-- v1.11: Preferences > Media "Set media items offline when stopped and application is not active"
+-- (config var offlineinact, on by default). The bridge renders while REAPER is in the background,
+-- so audio files go offline and their items render SILENT (only MIDI and video audio remain).
+-- Found 2026-12-04 on a feature-film session: bridge renders had silent holes until the option was turned off.
+local function offline_when_inactive()
+  if not reaper.get_config_var_string then return nil end
+  local ok, v = reaper.get_config_var_string("offlineinact")
+  if not ok then return nil end
+  return tonumber(v) ~= 0
+end
+
 function CMD.render_range(a)
   local s, e = tonumber(a.start_s), tonumber(a.end_s)
   if not s or not e or e <= s then error("need start_s < end_s") end
   if e - s > 600 then error("range longer than 600 s") end
   if reaper.GetPlayState() & 4 == 4 then error("REAPER is recording; refusing to render") end
+  local off = offline_when_inactive()
+  if off ~= false then
+    error((off and "Preferences > Media 'Set media items offline when stopped and application is not active' is ON"
+      or "cannot read config var offlineinact (REAPER too old?)")
+      .. ": a background render would drop all audio-file items. Turn that option off, then render again.")
+  end
   local srate = math.floor(tonumber(a.srate) or 48000)
   local ch = math.floor(tonumber(a.channels) or 2)
   if ch ~= 1 and ch ~= 2 then error("channels must be 1 or 2") end
