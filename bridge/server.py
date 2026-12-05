@@ -16,7 +16,7 @@ import uuid
 IPC_DIR = os.environ.get("IQALA_REAPER_BRIDGE_DIR", os.path.expanduser("~/.iqala_reaper_bridge"))
 REQ, REQ_TMP, RESP = (os.path.join(IPC_DIR, n) for n in ("req.txt", "req.tmp", "resp.txt"))
 TIMEOUT_S = float(os.environ.get("IQALA_REAPER_BRIDGE_TIMEOUT", "5"))
-SERVER_INFO = {"name": "iqala-reaper-bridge", "version": "1.11.0"}
+SERVER_INFO = {"name": "iqala-reaper-bridge", "version": "1.13.0"}
 _reexec = False  # set by reaper_reload_bridge
 _lock = threading.Lock()  # one request in flight (the IPC has one slot)
 
@@ -69,6 +69,12 @@ TOOLS = [
          "position": POS,
          "name": {"type": "string", "maxLength": 128},
          "color": {"type": "string", "description": "#RRGGBB, optional (default: REAPER's marker colour)"}}}},
+    {"name": "reaper_add_region",
+     "description": "Add one region from start to end, or from the user's current time selection when start and end are both omitted. One undo step. Idempotent: same name with start and end within 1 ms returns the existing region. Cannot delete, move or edit anything else. Does not save the project.",
+     "inputSchema": {"type": "object", "required": ["name"], "properties": {
+         "name": {"type": "string", "maxLength": 128},
+         "start": POS, "end": POS,
+         "color": {"type": "string", "description": "#RRGGBB, optional (default: REAPER's region colour)"}}}},
     {"name": "reaper_get_selection",
      "description": "What the user has selected right now: time selection, edit cursor and the region it sits in, selected items (track, take, source, start/end, mute) and selected tracks. Cheap; use instead of a screenshot.",
      "inputSchema": {"type": "object", "properties": {
@@ -106,6 +112,11 @@ TOOLS = [
      "description": "Move media items (by GUID from reaper_get_item_props) to another track. Time position is unchanged. All GUIDs are resolved before anything moves; one undo step. Does not save.",
      "inputSchema": {"type": "object", "required": ["guids", "track", "expect_name"], "properties": dict(TRACK_GUARD, **{
          "guids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 100}})}},
+    {"name": "reaper_delete_items",
+     "description": "Delete media items by GUID (from reaper_get_item_props), guarded by the exact active-take name every item must carry (call once per take name). All GUIDs are resolved and checked before anything is deleted; one undo step. Does not save.",
+     "inputSchema": {"type": "object", "required": ["guids", "expect_take"], "properties": {
+         "guids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 100},
+         "expect_take": {"type": "string", "description": "Exact active-take name of every item; refused if any differs"}}}},
     {"name": "reaper_rename_track",
      "description": "Rename one track. One undo step. Does not save.",
      "inputSchema": {"type": "object", "required": ["track", "expect_name", "new_name"], "properties": dict(TRACK_GUARD, **{
@@ -277,6 +288,21 @@ def run_tool(name, a):
         if col is not None and not re.fullmatch(r"#?[0-9A-Fa-f]{6}", str(col)):
             raise BridgeError("color must be #RRGGBB")
         return call_lua("add_marker", position_s=to_seconds(a["position"]), name=nm, color=col)
+    if name == "reaper_add_region":
+        nm = str(a.get("name", "")).replace("\n", " ").strip()
+        if not 1 <= len(nm) <= 128:
+            raise BridgeError("name must be 1..128 characters")
+        col = a.get("color")
+        if col is not None and not re.fullmatch(r"#?[0-9A-Fa-f]{6}", str(col)):
+            raise BridgeError("color must be #RRGGBB")
+        has_s, has_e = a.get("start") is not None, a.get("end") is not None
+        if has_s != has_e:
+            raise BridgeError("give both start and end, or neither (uses the time selection)")
+        s = to_seconds(a["start"]) if has_s else None
+        e = to_seconds(a["end"]) if has_e else None
+        if has_s and not 0 <= s < e:
+            raise BridgeError("need 0 <= start < end")
+        return call_lua("add_region", start_s=s, end_s=e, name=nm, color=col)
     if name == "reaper_rename_region":
         new = str(a["new_name"]).replace("\n", " ").strip()
         if not 1 <= len(new) <= 128:
@@ -317,6 +343,14 @@ def run_tool(name, a):
                         master_fx=(a.get("master_fx") if a.get("master_fx") in ("on", "bypass") else None))
     if name == "reaper_save":
         return call_lua("save", force=b(a.get("force", False)))
+    if name == "reaper_delete_items":
+        gs = [str(g).strip() for g in a["guids"]]
+        if not 1 <= len(gs) <= 100 or not all(re.fullmatch(r"\{[0-9A-Fa-f-]{36}\}", g) for g in gs):
+            raise BridgeError("guids: 1..100 GUIDs like {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}")
+        want = str(a.get("expect_take", "")).replace("\n", " ")
+        if not want:
+            raise BridgeError("expect_take must be the exact take name")
+        return call_lua("delete_items", guids=",".join(gs), expect_take=want)
     if name in ("reaper_move_items", "reaper_rename_track", "reaper_delete_track"):
         tr, nm = int(a["track"]), str(a["expect_name"]).replace("\n", " ")
         if name == "reaper_move_items":

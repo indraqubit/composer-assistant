@@ -115,6 +115,10 @@ function ADVANCE(dt) if st.play==1 then st.pos = st.pos + dt end end
 function SET_DIRTY(d) st.dirty = d end
 function SET_PLAY(p) st.play = p end
 function SET_PATH(p) st.path = p end
+TS = {0, 0}
+function reaper.GetSet_LoopTimeRange2(_, set, loop, s, e, auto) if set then TS = {s, e} end return TS[1], TS[2] end
+function SET_TS(s, e) TS = {s, e} end
+function reaper.DeleteTrackMediaItem(tr, it) for i,x in ipairs(tr.items) do if x==it then table.remove(tr.items, i) return true end end return false end
 '''
 
 L = lupa.LuaRuntime()
@@ -152,7 +156,7 @@ def check(cond, label):
 r = rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t"}})
 check(r["result"]["serverInfo"]["name"] == "iqala-reaper-bridge", "initialize")
 rpc("notifications/initialized", notify=True)
-check(len(rpc("tools/list")["result"]["tools"]) == 20, "tools/list = 20")
+check(len(rpc("tools/list")["result"]["tools"]) == 22, "tools/list = 22")
 
 e, s = tool("reaper_status"); check(not e and s["tracks"] == 5 and s["items"] == 3 and s["regions"] == 5, f"status {s}")
 e, t = tool("reaper_list_tracks")
@@ -194,6 +198,20 @@ e, msg = tool("reaper_save"); check(e and "recording" in msg, "save refused whil
 g.SET_PLAY(0); g.SET_PATH("")
 e, msg = tool("reaper_save"); check(e and "no file path" in msg, "save refused for untitled project")
 g.SET_PATH("/Users/x/Films/DEMO/DEMO.RPP")
+
+# v1.12: add_region
+u0 = g.UNDO
+e, msg = tool("reaper_add_region", name="deep boom"); check(e and "no time selection" in msg and g.UNDO == u0, "add_region: refused without time selection")
+g.SET_TS(149.9168, 154.2131)
+e, r = tool("reaper_add_region", name="deep boom"); check(not e and r["created"] and r["from_selection"] and abs(r["start_s"] - 149.9168) < 1e-6 and abs(r["end_s"] - 154.2131) < 1e-6 and g.UNDO == u0 + 1 and g.LASTCOL == 0, f"add_region: from time selection, one undo {r}")
+e, r = tool("reaper_add_region", name="deep boom"); check(not e and not r["created"] and g.UNDO == u0 + 1, "add_region: idempotent, no duplicate")
+e, r = tool("reaper_add_region", name="deep boom 2", start="0:00:53.71", end=59.0055, color="#FF8C00"); check(not e and r["created"] and not r["from_selection"] and abs(r["start_s"] - 53.71) < 1e-6 and g.LASTCOL == (0xFF | (0x8C << 8)) | 0x1000000 and g.UNDO == u0 + 2, f"add_region: explicit range + colour {r}")
+e, msg = tool("reaper_add_region", name="x", start=10); check(e and "both" in msg and g.UNDO == u0 + 2, "add_region: start without end refused")
+e, msg = tool("reaper_add_region", name="x", start=10, end=5); check(e and "start < end" in msg, "add_region: start >= end refused")
+e, msg = tool("reaper_add_region", name="  "); check(e, "add_region: empty name refused")
+e, msg = tool("reaper_add_region", name="x", color="red"); check(e, "add_region: bad colour refused")
+e, m = tool("reaper_list_markers", kind="region", name_contains="deep boom"); check(not e and len(m) == 2, f"add_region: both listed as regions {m}")
+g.SET_TS(0, 0)
 
 # v1.10: rename_region
 u0 = g.UNDO
@@ -273,10 +291,22 @@ e, msg = tool("reaper_copy_items", guid=boom, times=[0.01], anchor="snap"); chec
 e, msg = tool("reaper_copy_items", guid=boom, times=[1], track=3); check(e and "together" in msg, "copy: track without expect_name refused")
 e, t = tool("reaper_list_tracks"); check(t[1]["name"] == "SFX BOOM" and t[1]["items"] == 4, "copy: source track now has 4 items")
 
+# v1.13: delete_items
+u0 = g.UNDO
+e, r = tool("reaper_add_track_with_item", track_name="DEL ME", file="/snd/boom.wav", position=500, take_name="del me"); dg = r.get("guid")
+n_items = tool("reaper_status")[1]["items"]; u0 = g.UNDO
+e, msg = tool("reaper_delete_items", guids=[dg], expect_take="other"); check(e and "nothing deleted" in msg and g.UNDO == u0, "delete_items: take-name guard refuses")
+e, msg = tool("reaper_delete_items", guids=[dg, "{0000FFFF-0000-0000-0000-000000000000}"], expect_take="del me"); check(e and "no item" in msg and g.UNDO == u0 and tool("reaper_status")[1]["items"] == n_items, "delete_items: unknown GUID refused, nothing deleted")
+e, msg = tool("reaper_delete_items", guids=["bad"], expect_take="del me"); check(e and "GUID" in msg, "delete_items: bad GUID format refused")
+e, msg = tool("reaper_delete_items", guids=[dg], expect_take=""); check(e and "expect_take" in msg, "delete_items: empty expect_take refused")
+e, r = tool("reaper_delete_items", guids=[dg], expect_take="del me"); check(not e and r["items"][0]["deleted"] and r["items"][0]["track_name"] == "DEL ME" and abs(r["items"][0]["start_s"] - 500) < 1e-6 and g.UNDO == u0 + 1 and tool("reaper_status")[1]["items"] == n_items - 1, f"delete_items: deleted, one undo {r}")
+e, msg = tool("reaper_delete_items", guids=[dg], expect_take="del me"); check(e and "no item" in msg, "delete_items: second call finds nothing")
+e, r = tool("reaper_delete_track", track=1, expect_name="DEL ME"); check(not e and r["deleted"], "delete_items: emptied track can be deleted")
+
 e, r = tool("reaper_reload_bridge"); check(not e and r["reloading"], f"reload accepted {r}")
 time.sleep(0.2)
-e, s = tool("reaper_status"); check(not e and s["bridge_version"] == "1.11", "bridge answers after reload (Lua reloaded, server re-exec'd)")
-check(len(rpc("tools/list")["result"]["tools"]) == 20, "tools/list after server re-exec")
+e, s = tool("reaper_status"); check(not e and s["bridge_version"] == "1.13", "bridge answers after reload (Lua reloaded, server re-exec'd)")
+check(len(rpc("tools/list")["result"]["tools"]) == 22, "tools/list after server re-exec")
 
 stop.set(); time.sleep(0.1)
 e, msg = tool("reaper_status"); check(e and "No answer from REAPER" in msg, f"timeout message when bridge not running")

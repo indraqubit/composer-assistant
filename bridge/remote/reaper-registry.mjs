@@ -28,12 +28,14 @@ const BRIDGE_ANNOTATIONS = {
   reaper_play_range: CONTROL,
   reaper_reload_bridge: CONTROL,
   reaper_add_marker: ADDS,
+  reaper_add_region: ADDS,
   reaper_render_range_to_wav: ADDS,
   reaper_save: WRITES,
   reaper_move_items: WRITES,
   reaper_rename_track: WRITES,
   reaper_rename_region: WRITES,
   reaper_delete_track: WRITES,
+  reaper_delete_items: WRITES,
   reaper_add_track_with_item: ADDS,
   reaper_copy_items: ADDS
 };

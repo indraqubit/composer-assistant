@@ -1,6 +1,6 @@
 # REAPER bridge (MCP)
 
-Membaca state session REAPER, mengendalikan transport, dan beberapa tulis yang sempit: masing-masing satu undo dan tidak menyimpan sendiri. Tidak pernah menghapus item atau mengubah FX. Tanpa port jaringan, tanpa dependensi: Python stdlib + satu ReaScript Lua.
+Membaca state session REAPER, mengendalikan transport, dan beberapa tulis yang sempit: masing-masing satu undo dan tidak menyimpan sendiri. Hapus item hanya by GUID + nama take persis. Tidak pernah mengubah FX. Tanpa port jaringan, tanpa dependensi: Python stdlib + satu ReaScript Lua.
 
 ```
 agent ──MCP stdio──> server.py ──file──> ~/.iqala_reaper_bridge/req.txt ──> iqala_reaper_bridge.lua (di dalam REAPER)
@@ -9,13 +9,13 @@ agent ──MCP stdio──> server.py ──file──> ~/.iqala_reaper_bridge/
 
 LLM tanpa stdio (Gemini web, ChatGPT, LLM lokal): `remote/` (lihat `remote/README.md`).
 
-## Tool (20, v1.11)
+## Tool (22, v1.13)
 | Kelompok | Tool |
 |---|---|
 | Baca | `reaper_status`, `reaper_list_tracks`, `reaper_list_items`, `reaper_list_markers`, `reaper_get_selection`, `reaper_get_item_props`, `reaper_list_fx` |
 | Kontrol | `reaper_transport`, `reaper_seek`, `reaper_play_range` (auto-stop, maks 600 s), `reaper_reload_bridge` |
-| Tambah | `reaper_add_marker`, `reaper_add_track_with_item` (track baru di index 0, satu file), `reaper_copy_items`, `reaper_render_range_to_wav` (angka render tidak andal: cek dengan ffprobe; ditolak selama Preferences > Media "Set media items offline when stopped and application is not active" aktif, karena render dari latar membuat item file audio hening) |
-| Ubah (satu undo, minta izin) | `reaper_move_items` (by GUID), `reaper_rename_track`, `reaper_rename_region`, `reaper_delete_track` (hanya track kosong non-folder), `reaper_save` |
+| Tambah | `reaper_add_marker`, `reaper_add_region` (dari start..end atau time selection aktif; idempoten), `reaper_add_track_with_item` (track baru di index 0, satu file), `reaper_copy_items`, `reaper_render_range_to_wav` (angka render tidak andal: cek dengan ffprobe; ditolak selama Preferences > Media "Set media items offline when stopped and application is not active" aktif, karena render dari latar membuat item file audio hening) |
+| Ubah (satu undo, minta izin) | `reaper_move_items` (by GUID), `reaper_rename_track`, `reaper_rename_region`, `reaper_delete_track` (hanya track kosong non-folder), `reaper_delete_items` (GUID + nama take persis), `reaper_save` |
 
 Waktu di semua tool: detik, `h:mm:ss.ss`, atau SMPTE `hh:mm:ss:ff` pada frame rate project. Track untuk edit dipilih dengan index + nama persis (`expect_name`), supaya index yang bergeser tidak salah sasaran.
 
@@ -24,7 +24,7 @@ Waktu di semua tool: detik, `h:mm:ss.ss`, atau SMPTE `hh:mm:ss:ff` pada frame ra
    ```lua
    dofile("/path/lengkap/ke/bridge/iqala_reaper_bridge.lua")
    ```
-   Restart REAPER. Console menampilkan `IQALA REAPER bridge v1.11 running. IPC: ...`. Jangan menjalankannya lagi secara manual: dua instance saling berebut.
+   Restart REAPER. Console menampilkan `IQALA REAPER bridge v1.13 running. IPC: ...`. Jangan menjalankannya lagi secara manual: dua instance saling berebut.
 2. **Agent (MCP stdio):** daftarkan server `reaper`, perintah `python3 -I /path/lengkap/ke/bridge/server.py`. Contoh Claude Code, file `.mcp.json` di root proyek film:
    ```json
    {"mcpServers": {"reaper": {"command": "python3", "args": ["-I", "/path/lengkap/ke/bridge/server.py"]}}}

@@ -1,11 +1,11 @@
 -- IQALA REAPER bridge (Lua side). Runs inside REAPER as a ReaScript.
 -- Reads session state and drives transport. Project edits, each one undo step, never saved by
--- themselves: add_marker (idempotent), move_items (by GUID), rename_track, delete_track (empty,
+-- themselves: add_marker (idempotent), add_region (idempotent; range or time selection), move_items (by GUID), rename_track, delete_track (empty,
 -- non-folder only; tracks guarded by index + exact name), add_track_with_item (new track at index 0,
 -- idempotent by name), copy_items (by GUID, idempotent per time), rename_region (region or marker,
 -- guarded by number + exact name). render_range writes a WAV file and changes
 -- the project's render settings only for the duration of the render (restored afterwards).
--- It never deletes items or changes FX.
+-- delete_items removes items only by GUID + exact take name. It never changes FX.
 -- IPC: ~/.iqala_reaper_bridge/req.txt  ->  ~/.iqala_reaper_bridge/resp.txt
 -- Request format (text): line 1 = id, line 2 = command, then key=value lines.
 -- Response: one JSON object {id, ok, result | error}.
@@ -13,7 +13,7 @@
 local DIR = (os.getenv("HOME") or ".") .. "/.iqala_reaper_bridge"
 local REQ, RESP, RESP_TMP = DIR .. "/req.txt", DIR .. "/resp.txt", DIR .. "/resp.tmp"
 local MAX_ITEMS = 1000
-local VERSION = "1.11"
+local VERSION = "1.13"
 local stop_at = nil -- auto-stop position for play_range (seconds)
 local SELF = (debug.getinfo(1, "S").source or ""):match("^@(.+)$") -- this file, for reload
 local reload_pending = false
@@ -249,6 +249,48 @@ function CMD.add_marker(a)
   reaper.Undo_EndBlock("IQALA bridge: add marker " .. name, -1)
   if idx < 0 then error("AddProjectMarker2 failed") end
   return { created = true, number = idx, name = name, start_s = p, start_tc = tc(p),
+           unsaved_changes = reaper.IsProjectDirty(0) == 1 }
+end
+
+
+-- Narrow write: add one region from start_s..end_s, or from the current time selection when both
+-- are absent. Idempotent on (name, start and end within 1 ms). One undo step; never saves.
+function CMD.add_region(a)
+  local name = a.name or ""
+  if name == "" or #name > 128 then error("name must be 1..128 characters") end
+  local col = 0
+  if a.color and a.color ~= "" then
+    local r, g, b = a.color:match("^#?(%x%x)(%x%x)(%x%x)$")
+    if not r then error("color must be #RRGGBB") end
+    col = reaper.ColorToNative(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)) | 0x1000000
+  end
+  local from_selection = a.start_s == nil and a.end_s == nil
+  local s, e = tonumber(a.start_s), tonumber(a.end_s)
+  if from_selection then
+    s, e = reaper.GetSet_LoopTimeRange2(0, false, false, 0, 0, false)
+  end
+  if not s or not e or s < 0 or e <= s then
+    error(from_selection and "no time selection (start and end omitted)" or "need 0 <= start_s < end_s")
+  end
+  local existing = nil
+  local _, nm, nr = reaper.CountProjectMarkers(0)
+  for i = 0, nm + nr - 1 do
+    local _, isrgn, pos, rend, n, idx = reaper.EnumProjectMarkers3(0, i)
+    if existing == nil and isrgn and n == name and math.abs(pos - s) < 0.001 and math.abs(rend - e) < 0.001 then
+      existing = idx
+    end
+  end
+  local created = existing == nil
+  local number = existing
+  if created then
+    reaper.Undo_BeginBlock()
+    number = reaper.AddProjectMarker2(0, true, s, e, name, -1, col)
+    reaper.UpdateArrange()
+    reaper.Undo_EndBlock("IQALA bridge: add region " .. name, -1)
+    if number < 0 then error("AddProjectMarker2 failed") end
+  end
+  return { created = created, number = number, name = name, from_selection = from_selection,
+           start_s = s, start_tc = tc(s), end_s = e, end_tc = tc(e), length_s = e - s,
            unsaved_changes = reaper.IsProjectDirty(0) == 1 }
 end
 
@@ -593,6 +635,37 @@ function CMD.move_items(a)
   end
   reaper.UpdateArrange()
   reaper.Undo_EndBlock("IQALA bridge: move items to track " .. di, -1)
+  return { items = out, unsaved_changes = reaper.IsProjectDirty(0) == 1 }
+end
+
+-- Delete media items by GUID, guarded by the exact active-take name every item must carry.
+-- All GUIDs are resolved and checked before anything is deleted; one undo step; never saves.
+function CMD.delete_items(a)
+  local want = a.expect_take or ""
+  if want == "" then error("expect_take must be the exact take name") end
+  local guids = {}
+  for g in (a.guids or ""):gmatch("[^,]+") do guids[#guids + 1] = g end
+  if #guids == 0 then error("no item GUIDs given") end
+  local items = {}
+  for k, g in ipairs(guids) do
+    local it = find_item(g)
+    local tk = reaper.GetActiveTake(it)
+    local nm = tk and reaper.GetTakeName(tk) or ""
+    if nm ~= want then error(string.format("item %s has take %q, not %q; nothing deleted", g, nm, want)) end
+    items[k] = it
+  end
+  local out = arr()
+  reaper.Undo_BeginBlock()
+  for k, it in ipairs(items) do
+    local tr = reaper.GetMediaItem_Track(it)
+    local pos = reaper.GetMediaItemInfo_Value(it, "D_POSITION")
+    local len = reaper.GetMediaItemInfo_Value(it, "D_LENGTH")
+    out[#out + 1] = { guid = guids[k], track = track_num(tr), track_name = track_name(tr), take = want,
+                      start_s = pos, start_tc = tc(pos), end_s = pos + len, end_tc = tc(pos + len),
+                      deleted = reaper.DeleteTrackMediaItem(tr, it) }
+  end
+  reaper.UpdateArrange()
+  reaper.Undo_EndBlock("IQALA bridge: delete " .. #items .. " item(s)", -1)
   return { items = out, unsaved_changes = reaper.IsProjectDirty(0) == 1 }
 end
 
